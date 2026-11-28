@@ -77,6 +77,7 @@ else:
     cells.append(
         nbf.v4.new_code_cell(
             """# Step 3b: Smoke-Test Dataset (~150 images) + Gate A Validation + 1-Epoch Smoke Train
+!rm -rf /content/datasets/smoke_yolo
 !python scripts/prepare_dataset.py --mode build --smoke --work-dir /content/datasets --output-dir /content/datasets/smoke_yolo --reports-dir reports/smoke
 !python scripts/validate_dataset.py --data-dir /content/datasets/smoke_yolo
 !python scripts/train.py --config configs/train.yaml --data /content/datasets/smoke_yolo/dataset.yaml --smoke --name smoke_check"""
@@ -87,6 +88,7 @@ else:
         nbf.v4.new_code_cell(
             """# Step 4: Scale Up to Full Curated Dataset (~3,000 images: ROADWork + BDD100K + Selective COCO 2017 stop_sign)
 # Add --include-discovered-images or --include-full-roadwork-images only if inspection shows discovered_subsets needs extra images.
+!rm -rf /content/datasets/unified_yolo
 !python scripts/prepare_dataset.py \\
     --mode build \\
     --work-dir /content/datasets \\

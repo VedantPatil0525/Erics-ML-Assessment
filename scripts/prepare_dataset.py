@@ -541,8 +541,14 @@ def write_unified_yolo_dataset(
     reports_dir.mkdir(parents=True, exist_ok=True)
 
     for sp in ("train", "val", "test"):
-        (output_dir / "images" / sp).mkdir(parents=True, exist_ok=True)
-        (output_dir / "labels" / sp).mkdir(parents=True, exist_ok=True)
+        sp_img = output_dir / "images" / sp
+        sp_lbl = output_dir / "labels" / sp
+        if sp_img.exists():
+            shutil.rmtree(sp_img)
+        if sp_lbl.exists():
+            shutil.rmtree(sp_lbl)
+        sp_img.mkdir(parents=True, exist_ok=True)
+        sp_lbl.mkdir(parents=True, exist_ok=True)
 
     manifest_rows = []
     split_class_counts: Dict[str, Counter] = {s: Counter() for s in ("train", "val", "test")}
