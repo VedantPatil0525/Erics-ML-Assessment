@@ -14,6 +14,13 @@
 
 ---
 
+<p align="center">
+  <strong>Vedant Ganpat Patil</strong><br>
+  📧 <a href="mailto:vedpatil1432@gmail.com">vedpatil1432@gmail.com</a> · 📱 +91 8788241496
+</p>
+
+---
+
 > **⚠️ Safety Notice:** This is a perception prototype built for an engineering assessment. It is **not** a safety-certified collision avoidance or autonomous driving system.
 
 ---
