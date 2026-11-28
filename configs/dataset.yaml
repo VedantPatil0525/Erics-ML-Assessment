@@ -1,5 +1,6 @@
-# Ultralytics YOLO dataset configuration
-path: ../data/navigation_dataset
+# Unified 3-class YOLO dataset contract (contiguous class IDs 0..2)
+# Resolved dynamically at runtime on Colab (/content/datasets/unified_yolo) or local smoke dir.
+path: ../data/unified_yolo
 train: images/train
 val: images/val
 test: images/test

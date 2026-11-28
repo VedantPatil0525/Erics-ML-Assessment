@@ -1,0 +1,30 @@
+# Physical object dimensions (meters) for monocular pinhole distance estimation.
+# Nominal height is used for Z = (fy * H) / h; min/max height propagate a range interval.
+classes:
+  cone:
+    display_name: "Cone"
+    nominal_height_m: 0.70
+    min_height_m: 0.45
+    max_height_m: 0.90
+    assumed: true
+    ground_contact: true
+    source: "MUTCD standard 28-inch (0.70m) traffic cone; min 18-inch, max 36-inch"
+    notes: "Include base in bounding box."
+  barrier:
+    display_name: "Barrier"
+    nominal_height_m: 0.85
+    min_height_m: 0.70
+    max_height_m: 1.10
+    assumed: true
+    ground_contact: true
+    source: "Representative portable construction barricade / Jersey barrier height"
+    notes: "Portable roadwork barricades and physical road-blocking barriers only."
+  stop_sign:
+    display_name: "Stop Sign"
+    nominal_height_m: 0.75
+    min_height_m: 0.60
+    max_height_m: 0.90
+    assumed: true
+    ground_contact: false
+    source: "MUTCD standard 30-inch (0.75m) octagonal stop sign face (excl. pole)"
+    notes: "Measure octagonal sign face only; do not include supporting pole."

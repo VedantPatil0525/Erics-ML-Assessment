@@ -1,0 +1,18 @@
+# Example calibrated pinhole camera configuration (replace with scripts/calibrate_camera.py output)
+calibration_id: "example_estimated_720p"
+calibrated: false
+calibration_method: "assumed_fov_estimate"
+image_width: 1280
+image_height: 720
+fx: 1050.0
+fy: 1050.0
+cx: 640.0
+cy: 360.0
+dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+reprojection_rms_px: null
+camera_height_m: 1.25
+pitch_deg: 2.0
+notes: >
+  Placeholder intrinsics for 1280x720 footage when camera calibration is not yet performed.
+  When calibrated=false, outputs are prefixed with '~' (approximate) or 'Distance N/A' if
+  strict calibration mode is enabled.

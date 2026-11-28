@@ -1,137 +1,141 @@
-# Object Detection + Geometric Distance Estimation for Robotics Navigation
+# Robotics Object Detection, Metric Distance Estimation & Edge Optimization
 
-Modular perception pipeline for detecting navigation-relevant obstacles (**cones**, **barriers**, **stop signs**), estimating their metric distance from the robot's camera perspective, optimizing models for edge deployment, and demonstrating extra-credit 3D geometry & motion tracking modules.
+Perception prototype for detecting navigation-relevant objects (**cone**, **barrier**, **stop_sign**), estimating geometry-based distance in meters from the camera perspective, and evaluating edge deployment tradeoffs across PyTorch FP32, ONNX FP32, Static INT8 PTQ, and reduced-resolution variants.
+
+> **Safety Notice:** This is a perception prototype for an engineering assessment, **not** a safety-certified collision avoidance or autonomous driving system.
 
 ---
 
-## Project Structure
+## Architecture
+
+```mermaid
+flowchart LR
+  A[ROADWork + BDD100K + Selective COCO] --> B[Audit, Deduplicate, 80:10:10 Split, Validate]
+  B --> C[Colab CUDA GPU YOLO11n Fine-Tuning]
+  C --> D[Best Checkpoint weights/best.pt]
+  D --> E[ONNX FP32 + Static INT8 PTQ + 416 Fallback]
+  F[Image / Video / Webcam] --> G[DetectorBackend]
+  D --> G
+  E --> G
+  G --> H[Pinhole Geometry + Validity Checks]
+  I[Camera Calibration + objects.yaml] --> H
+  H --> J[Annotated Media + JSONL]
+  D --> K[Controlled CPU/GPU Benchmark]
+  E --> K
+```
+
+---
+
+## Three-Class Contract
+
+| Class ID | Name | Display Label | Definition & Policy |
+|---:|---|---|---|
+| `0` | `cone` | `Cone` | Traffic/safety cone including base. |
+| `1` | `barrier` | `Barrier` | Portable roadwork barricades / physical road-blocking barriers (ordinary fences and guardrails excluded). |
+| `2` | `stop_sign` | `Stop Sign` | Visible octagonal STOP sign face only (supporting pole excluded; generic `traffic sign` labels are **never** blindly renamed to `stop_sign`). |
+
+---
+
+## Dataset Strategy & Licenses (Cloud-Only Acquisition)
+
+Raw multi-GB datasets are **not** stored locally or committed to Git. All downloading, curation, and splitting run in Google Colab (`/content/datasets/`) with persistent Google Drive archiving via `scripts/prepare_dataset.py`:
+
+1. **ROADWork** (`https://huggingface.co/datasets/anuragxel/roadwork-dataset/tree/main`, `https://github.com/anuragxel/roadwork-dataset`)
+   - **License:** Open Data Commons Attribution License v1.0 (`ODC-By 1.0`); third-party subsets retain original licenses.
+   - **Selective acquisition:** Inspects `annotations.zip` (66.9 MB) and `discovered_subsets_with_annotations.zip` (1.78 GB) first; extracts cones, barricades/barriers, expanded `R1-1`/stop-sign annotations, and BDD100K-origin discovered images while **excluding** semantic segmentation masks, trajectory images, pathway annotations, and videos.
+2. **BDD100K** (`https://github.com/bdd100k/bdd100k`, `https://huggingface.co/datasets/dgural/bdd100k`)
+   - **License:** UC Berkeley / BAIR Non-Commercial Research & Educational License.
+   - **Limitation & Usage:** Standard BDD100K 10-class 2D detection labels group all signs under `traffic sign` and omit `cone` and `barrier` classes. Used here via BDD100K-origin images in ROADWork discovered subsets and filtered negative background sampling (`no traffic sign`).
+3. **COCO 2017 (`stop sign` only)** (`https://cocodataset.org/#download`)
+   - **License:** Creative Commons Attribution 4.0 (`CC BY 4.0`).
+   - **Selective acquisition:** Downloads `annotations_trainval2017.zip` and fetches **only** `stop sign` image URLs (~1,000 images), avoiding the 18 GB full COCO download.
+
+Splits use MD5 + perceptual dHash deduplication and scene/group-aware **80:10:10** (`train:val:test`, `seed=42`).
+
+---
+
+## Repository Layout
 
 ```text
 ├── configs/
-│   ├── camera_intrinsics.yaml      # Calibrated pinhole intrinsics, mounting height/pitch, real object sizes
-│   └── dataset.yaml                # YOLO 3-class schema (0: cone, 1: barrier, 2: stop_sign)
+│   ├── dataset.yaml              # Unified 3-class YOLO contract (0: cone, 1: barrier, 2: stop_sign)
+│   ├── train.yaml                # Colab GPU YOLO11n training hyperparameters
+│   ├── camera.example.yaml       # Placeholder 720p intrinsics (replace via calibrate_camera.py)
+│   └── objects.yaml              # Physical height priors + min/max bounds
 ├── notebooks/
-│   └── robotics_assessment_colab.ipynb  # Sequential Google Colab notebook (T4/L4/A100 GPU + CPU vs GPU FPS)
+│   └── 01_train_evaluate_colab.ipynb  # Complete Colab GPU curation, training, export & benchmark notebook
 ├── scripts/
-│   └── build_colab_notebook.py     # Reproducible generator for the Colab notebook
-├── src/
-│   ├── config.py                   # Typed configuration dataclasses & YAML loaders
-│   ├── datasets/
-│   │   ├── bdd100k.py              # BDD100K 10-class JSON & 40-class segmentation -> YOLO converter
-│   │   └── synthetic_scenes.py     # Perspective-projected navigation scenes with 3D ground-truth depths
-│   ├── detection/
-│   │   ├── trainer.py              # Transfer learning trainer (YOLO11n / YOLOv8n / YOLOv8s)
-│   │   └── predictor.py            # Unified PyTorch (.pt) + ONNX Runtime (.onnx) inference wrapper
-│   ├── distance/
-│   │   ├── estimator.py            # Pinhole apparent-height + ground-plane ray distance estimation
-│   │   └── visualizer.py           # Spec-compliant annotation formatter ("Cone, 1.5m", "Stop Sign, 3.2m")
-│   ├── optimization/
-│   │   ├── prune_quantize.py       # L1 magnitude pruning, ONNX FP32 export, INT8 dynamic & static quantization
-│   │   └── benchmark.py            # CPU & CUDA GPU latency / FPS / footprint benchmarking
-│   ├── geometry/                   # Optional Extra-Credit Modules
-│   │   ├── epipolar.py             # Disparity–depth derivation (Z = fB/d), Fundamental matrix & StereoSGBM
-│   │   ├── bev_homography.py       # Ground-plane homography -> Bird's-Eye View (BEV) occupancy map
-│   │   └── optical_flow.py         # Sparse Lucas-Kanade + Dense Farneback moving-cone tracker
-│   └── pipeline.py                 # End-to-end sequential runner (Steps 1–5)
-└── tests/
-    └── test_assessment.py          # Pytest unit & integration tests
+│   ├── prepare_dataset.py        # ROADWork HF inspection, selective COCO/BDD100K curation, 80:10:10 split
+│   ├── validate_dataset.py       # Gate A integrity, bounds, and cross-split leakage checker
+│   ├── train.py                  # Gate B Colab GPU YOLO11n trainer + Drive sync + test metrics
+│   ├── calibrate_camera.py       # OpenCV chessboard or reference-object calibration
+│   ├── evaluate_distance.py      # Distance MAE/RMSE/MAPE evaluation & plots
+│   ├── export.py                 # ONNX FP32, train-calibrated Static INT8 PTQ, 416 fallback + parity
+│   └── benchmark.py              # Controlled CPU & GPU FPS/latency/mAP benchmarking
+├── src/robotvision/
+│   ├── config.py                 # CameraCalibration & ObjectsCatalog dataclasses
+│   ├── detector.py               # DetectorBackend (.pt + ONNX Runtime with CUDA provider check)
+│   ├── geometry.py               # Pinhole/ground-plane distance, validity checks, calibration, BEV homography
+│   ├── annotate.py               # Bounding-box + "Cone, 1.5 m" / "~1.5 m" / "Distance N/A" overlays
+│   ├── pipeline.py               # Image, video, and webcam pipeline + JSONL writer
+│   └── cli.py                    # python -m robotvision.cli
+├── reports/                      # Audit, detection, distance, and benchmark CSV/MD outputs
+├── weights/MANIFEST.md           # Checksums & retrieval commands for large checkpoints (excluded from Git)
+└── tests/test_robotvision.py     # Unit & integration pytest suite
 ```
 
 ---
 
-## 1. Dataset Strategy & BDD100K Taxonomy Notes
+## Setup
 
-- **BDD100K Support (`src/datasets/bdd100k.py`)**:
-  - Standard BDD100K 10-class 2D bounding-box JSON labels (`pedestrian`, `rider`, `car`, `truck`, `bus`, `train`, `motorcycle`, `bicycle`, `traffic light`, `traffic sign`) provide `traffic sign` boxes, whereas `traffic cone` and `barrier` are **not** separate 10-class detection categories (they appear in BDD100K's 40-class semantic/instance segmentation masks or supplementary datasets like Roboflow / Open Images).
-  - `BDD100KConverter` parses both BDD100K 2D detection JSON (`box2d`) and segmentation masks (extracting connected-component boxes) into YOLO `.txt` labels.
-- **Calibrated Navigation Dataset (`src/datasets/synthetic_scenes.py`)**:
-  - Generates perspective-projected `1280×720` road scenes containing `cone`, `barrier`, and `stop_sign` instances with exact 3D `(X, Y, Z)` ground truth so detection mAP and monocular distance error can be evaluated deterministically out of the box.
-
----
-
-## 2. Object Detection (Transfer Learning)
-
-Fine-tunes pretrained `YOLO11n` (with frozen initial backbone layers, `freeze=10`) and compares against `YOLOv8n` on the 3 navigation classes (`cone`, `barrier`, `stop_sign`):
-
-- **YOLO11n (6 epochs, `imgsz=320`, local CPU `AMD Ryzen 5 5500U`)**:
-  - `mAP@0.5`: **0.8036**
-  - `mAP@0.5:0.95`: **0.5676**
-  - `Precision`: **0.8285**, `Recall`: **0.8002**
-- **YOLOv8n comparison (4 epochs, `imgsz=320`)**:
-  - `mAP@0.5`: **0.799**, `mAP@0.5:0.95`: **0.503**
-
-*(For full 25+ epoch GPU training at `640×640` and GPU vs CPU FPS measurements, open `notebooks/robotics_assessment_colab.ipynb` in Google Colab.)*
-
----
-
-## 3. Geometric Distance Estimation
-
-`src/distance/estimator.py` implements two complementary monocular geometry models using calibrated intrinsics `(fx, fy, cx, cy)`, camera mounting height `H_cam = 1.25 m`, and downward tilt `theta = 2.0 deg`:
-
-1. **Pinhole Apparent-Height Model**:
-   $$Z_{\text{height}} = \frac{f_y \cdot H_{\text{real}}}{h_{\text{px}}}$$
-   using physical height priors (`cone: 0.70 m`, `barrier: 0.85 m`, `stop_sign: 0.75 m`).
-2. **Ground-Plane Ray Intersection Model** (for ground-resting cones & barriers):
-   $$Z_{\text{ground}} = \frac{H_{\text{cam}}}{\tan\left(\theta + \arctan\left(\frac{v_{\text{bot}} - c_y}{f_y}\right)\right)}$$
-3. **3D Radial Distance**:
-   $$X = Z \cdot \frac{u_c - c_x}{f_x}, \qquad D = \sqrt{X^2 + Z^2}$$
-
-- **Measured Accuracy (24 test frames, 69 matched objects)**:
-  - Mean Absolute Error (MAE): **0.615 m**
-  - Mean Relative Error: **4.88%**
-- **Annotation Format**: `Cone, 17.3m`, `Barrier, 12.9m`, `Stop Sign, 3.2m` (implemented in `src/distance/visualizer.py`).
-
-![Annotated Detection and Distance Estimation](docs/images/annotated_scene.jpg)
-
----
-
-## 4. Edge Optimization & Before-vs-After Benchmarks
-
-Measured locally on **CPU** (`AMD Ryzen 5 5500U`, `imgsz=320`, 12 test frames × 2 repeats):
-
-| Variant | Device | Size (MB) | Latency (ms) | FPS | Avg Detections |
-|---|---|---:|---:|---:|---:|
-| Baseline (.pt) | cpu | 5.21 | 24.20 | 41.32 | 3.08 |
-| Backbone (yolov8n) | cpu | 6.16 | 22.16 | 45.13 | 3.58 |
-| Pruned 15% (.pt) | cpu | 5.23 | 24.21 | 41.30 | 6.08 |
-| ONNX FP32 | cpu | 10.01 | 15.41 | **64.88** | 3.08 |
-| ONNX INT8 Dynamic | cpu | **2.75** | 32.71 | 30.57 | 2.83 |
-| ONNX INT8 Static (QDQ) | cpu | 2.88 | 16.95 | **59.01** | 1.25 |
-
-Key takeaways:
-- **ONNX FP32** boosts CPU throughput from **41.32 FPS → 64.88 FPS** (+57% speedup) with identical detection behavior.
-- **INT8 Quantization** shrinks the ONNX model from **10.01 MB → 2.75–2.88 MB** (~3.5× smaller footprint), with Static QDQ maintaining **59.01 FPS** on CPU.
-- **L1 Unstructured Pruning** achieves **15% Conv2d weight sparsity** (`0.00% → 15.00%`); note that unrecovered unstructured sparsity requires sparse kernels (or structured channel pruning + brief fine-tuning) for wall-clock speedup on standard dense CPU/GPU runtimes.
-- **GPU vs. CPU FPS**: This local machine does not have a CUDA GPU (`nvidia-smi` unavailable). Running `notebooks/robotics_assessment_colab.ipynb` or `python -m src.pipeline` on a CUDA machine automatically records both CPU and GPU FPS side by side.
-
-![CPU FPS and Model Footprint Benchmark](docs/images/benchmark_comparison.png)
-
----
-
-## 5. Optional Extra-Credit Modules
-
-1. **Epipolar Geometry (`src/geometry/epipolar.py`)**:
-   - Derives $Z = \frac{f \cdot B}{d}$, estimates the Fundamental matrix $F$ via ORB + RANSAC (`200` inliers on the stereo test pair), renders epipolar lines across left/right views, and computes dense depth via `StereoSGBM`.
-2. **Homography / Bird's-Eye View (`src/geometry/bev_homography.py`)**:
-   - Computes the 3×3 ground-plane perspective transform $H$ and warps front-camera views + detected obstacle coordinates into a metric top-down occupancy map.
-3. **Optical Flow (`src/geometry/optical_flow.py`)**:
-   - Tracks moving cones across video frames using persistent nearest-center track IDs + Pyramidal Lucas-Kanade sparse flow blended with dense Farnebäck flow.
-
-| Epipolar Geometry | Bird's-Eye View (BEV) | Moving-Cone Optical Flow |
-|---|---|---|
-| ![Epipolar Lines](docs/images/epipolar_lines.jpg) | ![BEV Homography](docs/images/bev_homography.jpg) | ![Optical Flow](docs/images/optical_flow.jpg) |
-
----
-
-## Quickstart
-
+### Local (Windows / Linux CPU Evaluation & Inference)
 ```powershell
-# 1. Activate environment (or install via pip install -r requirements.txt)
+python -m venv .venv
 .venv\Scripts\activate
-
-# 2. Run unit & integration tests
+pip install -r requirements.txt
+pip install -e . --no-deps
 python -m pytest -v
-
-# 3. Run the complete sequential pipeline
-python -m src.pipeline --epochs 6 --imgsz 320 --backbone assets/yolo11n.pt --compare-backbone assets/yolov8n.pt
 ```
+
+### Google Colab (GPU Training, Dataset Curation & Benchmarking)
+Open [`notebooks/01_train_evaluate_colab.ipynb`](notebooks/01_train_evaluate_colab.ipynb) in Google Colab with a **GPU runtime** (T4 / L4 / A100 — TPU is not supported without PyTorch/XLA porting) and run the cells sequentially.
+
+---
+
+## CLI Usage
+
+```bash
+# Image inference
+python -m robotvision.cli --source sample.jpg --weights weights/best.pt --camera configs/camera.example.yaml --objects configs/objects.yaml --device cpu --output outputs/image
+
+# Recorded video inference (writes annotated MP4 + JSONL + measured processing FPS)
+python -m robotvision.cli --source sample.mp4 --weights weights/best.pt --camera configs/camera.example.yaml --objects configs/objects.yaml --device cpu --output outputs/video
+
+# Live webcam stream
+python -m robotvision.cli --source 0 --weights weights/best.pt --camera configs/camera.example.yaml --objects configs/objects.yaml --device cpu --show
+```
+
+### Camera Calibration & Distance Limitations
+- Run `python scripts/calibrate_camera.py --mode chessboard --images-dir <dir> --cols 9 --rows 6 --square-m 0.025 --output configs/camera.calibrated.yaml` on 10–20 checkerboard views before claiming metric accuracy.
+- When `calibrated: false` or object dimensions are assumed (`assumed: true`), distances are prefixed with `~` (e.g. `Cone, ~1.5 m`), or return `Distance N/A` (`null` in JSONL) if `--strict-calibrated` is enabled, boxes are `< 12 px`, or vertical frame-edge truncation occurs.
+- Never reuse one camera's intrinsics across uncalibrated footage (such as arbitrary BDD100K/ROADWork web images).
+
+---
+
+## Optimization & Benchmarking Commands
+
+```bash
+# 1. Export ONNX FP32, train-calibrated Static INT8 PTQ (100-300 train images), and 416px fallback
+python scripts/export.py --weights weights/best.pt --train-images-dir /content/datasets/unified_yolo/images/train --output-dir weights
+
+# 2. Run controlled CPU & CUDA GPU benchmark (20 warmup, 100 timed frames, 3 repeats)
+python scripts/benchmark.py --images-dir /content/datasets/unified_yolo/images/test --data /content/datasets/unified_yolo/dataset.yaml --reports-dir reports
+```
+
+---
+
+## Licensing Notes
+
+- **Code in this repository:** Assessment prototype code.
+- **Ultralytics YOLO11:** Ultralytics is licensed under **AGPL-3.0** for open-source use (an Ultralytics Enterprise license is required for commercial closed-source deployment).
+- **Datasets:** ROADWork (`ODC-By 1.0`), BDD100K (`UC Berkeley Non-Commercial`), and COCO 2017 (`CC BY 4.0`) remain governed by their respective upstream licenses.

@@ -1,0 +1,5 @@
+# Minimal edge inference runtime dependencies (no training stack required)
+numpy>=1.26.0
+opencv-python-headless>=4.9.0
+onnxruntime>=1.18.0
+pyyaml>=6.0.1

@@ -1,9 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "robotics-navigation-perception"
-version = "0.1.0"
-description = "Object detection, geometric distance estimation, edge optimization, and extra-credit geometry/flow modules for robotics navigation."
-requires-python = ">=3.10"
+name = "robotvision"
+version = "0.2.0"
+description = "Robotics object detection, calibrated metric distance estimation, and edge optimization."
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26.0",
+  "opencv-python-headless>=4.9.0",
+  "pyyaml>=6.0.1",
+  "pandas>=2.2.0",
+  "matplotlib>=3.8.0",
+  "pillow>=10.0.0",
+  "tqdm>=4.66.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = ["src", "."]
 testpaths = ["tests"]

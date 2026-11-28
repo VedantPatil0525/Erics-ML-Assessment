@@ -1,0 +1,27 @@
+# Default YOLO11n transfer-learning configuration (Colab CUDA GPU)
+model: yolo11n.pt
+data: configs/dataset.yaml
+epochs: 30
+imgsz: 640
+batch: 16
+device: "0"
+workers: 2
+seed: 42
+patience: 8
+optimizer: auto
+amp: true
+project: runs
+name: robotvision_nano
+
+# Conservative augmentations suitable for upright robotics/road scenes (no flipud)
+fliplr: 0.5
+flipud: 0.0
+scale: 0.5
+translate: 0.1
+hsv_h: 0.015
+hsv_s: 0.6
+hsv_v: 0.4
+
+# Validation/test thresholds (tuned on val, frozen for test & benchmark)
+conf: 0.25
+iou: 0.45

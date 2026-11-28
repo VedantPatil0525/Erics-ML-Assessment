@@ -1,3 +1,5 @@
+# Base local development & evaluation dependencies (pinned compatible versions)
+# Keep only ONE OpenCV variant (opencv-python-headless OR opencv-python) in a given environment.
 torch>=2.2.0
 torchvision>=0.17.0
 ultralytics>=8.3.0
@@ -6,7 +8,7 @@ onnx>=1.16.0
 onnxruntime>=1.18.0
 onnxscript>=0.1.0
 numpy>=1.26.0
-scipy>=1.12.0
+pandas>=2.2.0
 matplotlib>=3.8.0
 pillow>=10.0.0
 pyyaml>=6.0.1
