@@ -1,0 +1,14 @@
+.venv/
+.ultralytics/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+runs/
+data/
+*.pt
+*.onnx
+!assets/*.pt
+outputs/
+*.log
+.DS_Store
