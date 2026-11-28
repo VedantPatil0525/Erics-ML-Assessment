@@ -100,7 +100,7 @@ flowchart LR
 | Barrier | 81.5% | 45.7% | 46.0% | 26.2% |
 | Stop Sign | 86.6% | 89.4% | **89.2%** | 78.0% |
 
-### Edge Deployment Benchmarks — NVIDIA Tesla T4 GPU
+### GPU Benchmarks — NVIDIA Tesla T4
 
 | Variant | Precision | Input | Size | Latency | FPS | mAP@0.5 | Recommendation |
 |---------|:---------:|:-----:|:----:|:-------:|:---:|:-------:|----------------|
@@ -110,6 +110,22 @@ flowchart LR
 | Static INT8 PTQ | INT8 | 640 | 2.9 MB | 13.8 ms | 73 | — | Size reduction only* |
 
 > \* INT8 accuracy collapses without TensorRT QDQ layers. The 416×416 variant is the practical high-speed alternative.
+
+### CPU Benchmarks — Intel Xeon @ 2.00 GHz (Colab)
+
+| Variant | Precision | Input | Latency | FPS | mAP@0.5 |
+|---------|:---------:|:-----:|:-------:|:---:|:-------:|
+| PyTorch FP32 | FP32 | 640 | 87.2 ms | **11.5** | 64.4% |
+| ONNX FP32 | FP32 | 640 | 113.6 ms | **8.8** | 64.7% |
+
+### CPU vs GPU Speedup
+
+| Variant | CPU FPS | GPU FPS | Speedup |
+|---------|:-------:|:-------:|:-------:|
+| PyTorch FP32 | 11.5 | 81.1 | **7.1×** |
+| ONNX FP32 | 8.8 | 115.6 | **13.1×** |
+
+> The Tesla T4 GPU delivers a **7–13× speedup** over a server-class Xeon CPU. ONNX Runtime benefits disproportionately from GPU acceleration due to its optimized CUDA execution provider, achieving the largest absolute throughput (116 FPS) and the largest relative speedup (13.1×).
 
 ---
 

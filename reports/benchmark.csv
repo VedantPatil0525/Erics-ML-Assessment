@@ -3,3 +3,5 @@ PyTorch FP32 Baseline,cuda,Tesla T4 | 12.7GB RAM | Linux,pt,PyTorch-CUDA,FP32,64
 ONNX FP32,cuda,Tesla T4 | 12.7GB RAM | Linux,onnx,CUDAExecutionProvider,FP32,640,1,0,100,20,3,10.171,8.65,8.33,10.85,115.60,114.04,0.6474,0.4608,Best deployment candidate (+42.5% throughput speedup with parity mAP)
 ONNX Static INT8 PTQ,cuda,Tesla T4 | 12.7GB RAM | Linux,onnx,CUDAExecutionProvider,INT8,640,1,0,100,20,3,2.944,13.76,12.94,17.13,72.68,72.79,0.0000,0.0000,Model footprint reduced by 3.5x (from 10.17MB to 2.94MB); accuracy drops without TensorRT QDQ layers
 ONNX FP32 (416),cuda,Tesla T4 | 12.7GB RAM | Linux,onnx,CUDAExecutionProvider,FP32,416,1,0,100,20,3,10.079,5.40,5.17,6.69,185.29,172.30,0.5281,0.3795,High-speed edge option (~2.3x speedup at 185 FPS with 0.528 mAP50)
+PyTorch FP32 (CPU),cpu,Intel Xeon @ 2.00GHz | 12.7GB RAM | Linux,pt,PyTorch-CPU,FP32,640,16,0,299,0,1,5.237,87.20,,,11.47,11.05,0.6440,0.4600,CPU baseline from yolo val (batch=16)
+ONNX FP32 (CPU),cpu,Intel Xeon @ 2.00GHz | 12.7GB RAM | Linux,onnx,CPUExecutionProvider,FP32,640,1,0,299,0,1,10.171,113.60,,,8.81,8.81,0.6474,0.4610,CPU ONNX from yolo val (batch=1; 8.8 it/s measured)
