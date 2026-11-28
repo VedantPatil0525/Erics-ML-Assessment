@@ -168,9 +168,14 @@ def test_reference_calibration_and_homography() -> None:
 
 
 def test_integration_smoke_pt_onnx_video(tmp_path: Path) -> None:
-    pt_path = Path("assets/yolo11n.pt")
+    pt_path = Path("weights/best.pt")
     if not pt_path.exists():
-        pytest.skip("Local pretrained assets/yolo11n.pt not present; skipping offline integration smoke test.")
+        pt_path = Path("assets/yolo11n.pt")
+    if not pt_path.exists():
+        pytest.skip(
+            "No local weights found (weights/best.pt or assets/yolo11n.pt); "
+            "skipping integration smoke test per spec."
+        )
 
     sample_img = np.full((320, 320, 3), 128, dtype=np.uint8)
     img_p = tmp_path / "empty.jpg"
