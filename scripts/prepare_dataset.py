@@ -17,6 +17,7 @@ Sources:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import csv
 import hashlib
 import json
@@ -125,7 +126,6 @@ def download_roadwork_files(
             repo_type="dataset",
             filename=filename,
             local_dir=str(raw_dir),
-            resume_download=True,
         )
         downloaded[filename] = Path(local_path)
     return downloaded
@@ -297,7 +297,9 @@ def extract_roadwork_records(
                 continue
 
             seen_files.add(file_name)
-            scene_group = img_meta.get("scene_id") or Path(file_name).stem.split("_")[0]
+            # Group by explicit video/scene ID when available; otherwise per-image stem
+            # so distinct images sharing a common prefix (e.g. 'frame' or 'img') don't collapse.
+            scene_group = img_meta.get("video_id") or img_meta.get("scene_id") or Path(file_name).stem
             records.append(
                 {
                     "image_path": out_img,
@@ -349,9 +351,11 @@ def download_coco_stop_signs(work_dir: Path, max_images: int = 1000) -> List[dic
             img_meta_map = {im["id"]: im for im in data["images"] if im["id"] in anns_by_img}
             print(f"[COCO] {split_name}2017 has {len(img_meta_map)} stop sign images.")
 
-            for img_id, im_meta in tqdm(img_meta_map.items(), desc=f"COCO {split_name}"):
-                if len(records) >= max_images:
-                    break
+            needed = max(0, max_images - len(records))
+            items_to_fetch = list(img_meta_map.items())[:needed]
+
+            def _fetch_one(item: Tuple[int, dict]) -> Optional[Tuple[int, dict, Path]]:
+                iid, im_meta = item
                 url = im_meta.get("coco_url")
                 fname = im_meta["file_name"]
                 out_img = stage_dir / f"coco_{split_name}_{fname}"
@@ -359,7 +363,19 @@ def download_coco_stop_signs(work_dir: Path, max_images: int = 1000) -> List[dic
                     try:
                         urllib.request.urlretrieve(url, out_img)
                     except Exception:
-                        continue
+                        return None
+                return (iid, im_meta, out_img)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                fetched = list(
+                    tqdm(pool.map(_fetch_one, items_to_fetch), total=len(items_to_fetch), desc=f"COCO {split_name}")
+                )
+
+            for item in fetched:
+                if item is None or len(records) >= max_images:
+                    continue
+                img_id, im_meta, out_img = item
+                fname = im_meta["file_name"]
                 im = cv2.imread(str(out_img))
                 if im is None:
                     out_img.unlink(missing_ok=True)
@@ -397,7 +413,7 @@ def sample_bdd100k_negatives(work_dir: Path, max_negatives: int = 350) -> List[d
     records: List[dict] = []
 
     try:
-        ds = load_dataset("dgural/bdd100k", split="validation", streaming=True)
+        ds = load_dataset("dgural/bdd100k", split="train", streaming=True)
         for idx, sample in enumerate(ds):
             if len(records) >= max_negatives:
                 break
@@ -410,6 +426,11 @@ def sample_bdd100k_negatives(work_dir: Path, max_negatives: int = 350) -> List[d
                         cats = [str(x).lower() for x in raw_objs["label"]]
                     elif isinstance(raw_objs, list):
                         cats = [str(o.get("category", o.get("label", ""))).lower() for o in raw_objs if isinstance(o, dict)]
+            # Fallback: inspect serialized sample keys if structured differently
+            if not cats:
+                for val in sample.values():
+                    if isinstance(val, dict) and "label" in val:
+                        cats.extend(str(x).lower() for x in val["label"])
             if any("sign" in c or "cone" in c or "barrier" in c for c in cats):
                 continue
 
@@ -465,28 +486,47 @@ def deduplicate_and_split(
         rec["height"] = im.shape[0]
         unique.append(rec)
 
-    # Group records so scenes/sources never leak across splits
+    # Group records so scenes/sources never leak across splits, then stratify per dominant class
     groups: Dict[str, List[dict]] = defaultdict(list)
     for rec in unique:
         groups[rec["group"]].append(rec)
 
+    def _group_stratum(grp_recs: List[dict]) -> str:
+        counts = Counter()
+        for r in grp_recs:
+            for cid, *_ in r["boxes"]:
+                counts[CLASS_NAMES[cid]] += 1
+        if not counts:
+            return "negative"
+        # Prioritize rare classes first so every split receives cones, barriers, and stop signs
+        for priority_cls in ("barrier", "cone", "stop_sign"):
+            if counts[priority_cls] > 0:
+                return priority_cls
+        return "negative"
+
+    strata: Dict[str, List[str]] = defaultdict(list)
+    for gk, grecs in groups.items():
+        strata[_group_stratum(grecs)].append(gk)
+
     rng = random.Random(seed)
-    group_keys = list(groups.keys())
-    rng.shuffle(group_keys)
-
-    n = len(group_keys)
-    n_train = int(round(n * train_ratio))
-    n_val = int(round(n * val_ratio))
-
-    for i, gk in enumerate(group_keys):
-        if i < n_train:
-            split = "train"
-        elif i < n_train + n_val:
-            split = "val"
-        else:
-            split = "test"
-        for rec in groups[gk]:
-            rec["split"] = split
+    for stratum_keys in strata.values():
+        rng.shuffle(stratum_keys)
+        n = len(stratum_keys)
+        if n == 0:
+            continue
+        # Ensure at least 1 group in val & test whenever a stratum has >= 3 groups
+        n_val = max(1, int(round(n * val_ratio))) if n >= 3 else 0
+        n_test = max(1, int(round(n * (1.0 - train_ratio - val_ratio)))) if n >= 3 else 0
+        n_train = max(1, n - n_val - n_test)
+        for i, gk in enumerate(stratum_keys):
+            if i < n_train:
+                split = "train"
+            elif i < n_train + n_val:
+                split = "val"
+            else:
+                split = "test"
+            for rec in groups[gk]:
+                rec["split"] = split
     return unique
 
 

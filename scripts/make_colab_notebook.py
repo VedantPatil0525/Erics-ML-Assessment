@@ -56,6 +56,8 @@ REPO_DIR = "/content/Erics-ML-Assessment"
 
 if not os.path.exists(REPO_DIR):
     !git clone {REPO_URL} {REPO_DIR}
+else:
+    !git -C {REPO_DIR} pull
 %cd {REPO_DIR}
 
 !pip -q install -r requirements-colab.txt
