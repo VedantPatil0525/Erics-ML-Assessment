@@ -1,0 +1,5 @@
+split,class,precision,recall,map50,map50_95
+test,ALL,0.8324,0.6415,0.6440,0.4600
+test,cone,0.8163,0.5738,0.5796,0.3381
+test,barrier,0.8145,0.4566,0.4601,0.2621
+test,stop_sign,0.8662,0.8942,0.8922,0.7797
