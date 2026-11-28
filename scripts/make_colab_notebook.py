@@ -37,10 +37,14 @@ total_gb, used_gb, free_gb = shutil.disk_usage("/content")
 print(f"Colab /content disk free: {free_gb / 1e9:.1f} GB | RAM: {psutil.virtual_memory().total / 1e9:.1f} GB")
 
 from google.colab import drive
-drive.mount('/content/drive')
-DRIVE_ROOT = "/content/drive/MyDrive/erics_robotics_assessment"
+try:
+    drive.mount('/content/drive')
+    DRIVE_ROOT = "/content/drive/MyDrive/erics_robotics_assessment"
+except Exception as exc:
+    print(f"Drive mount unavailable in IDE kernel ({exc}); using local /content backup folder.")
+    DRIVE_ROOT = "/content/erics_robotics_assessment_backup"
 os.makedirs(DRIVE_ROOT, exist_ok=True)
-print("Persistent Drive folder:", DRIVE_ROOT)"""
+print("Persistent storage folder:", DRIVE_ROOT)"""
         )
     )
 
@@ -90,7 +94,7 @@ if not os.path.exists(REPO_DIR):
     --max-roadwork 1500 \\
     --max-coco 1000 \\
     --max-bdd-neg 500 \\
-    --drive-archive /content/drive/MyDrive/erics_robotics_assessment/unified_yolo.tar.gz
+    --drive-archive {DRIVE_ROOT}/unified_yolo.tar.gz
 
 !python scripts/validate_dataset.py --data-dir /content/datasets/unified_yolo
 !cat reports/dataset_audit.md
@@ -107,7 +111,7 @@ if not os.path.exists(REPO_DIR):
     --config configs/train.yaml \\
     --data /content/datasets/unified_yolo/dataset.yaml \\
     --epochs 30 --imgsz 640 --batch 16 \\
-    --drive-dir /content/drive/MyDrive/erics_robotics_assessment/checkpoints
+    --drive-dir {DRIVE_ROOT}/checkpoints
 
 !cat reports/detection_metrics.csv"""
         )
